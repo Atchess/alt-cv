@@ -1,0 +1,80 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag to publish (e.g. v1.0.0). Leave empty for CI build only."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Windows x64 (MSVC)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Compile with Microsoft MSVC (cl.exe)
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
+          if not defined VSINSTALL (
+            echo Error: MSVC installation not found
+            exit /b 1
+          )
+          call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
+          cl /nologo /O1 /MT /W4 /WX /utf-8 /Fe:alt_cv.exe alt_cv.c user32.lib advapi32.lib kernel32.lib /link /SUBSYSTEM:WINDOWS
+
+      - name: Package release assets and checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, stage | Out-Null
+          Copy-Item alt_cv.exe, stop_alt_cv.bat, uninstall.bat, README.md, LICENSE -Destination stage
+          Copy-Item alt_cv.exe -Destination dist\alt_cv.exe
+          Compress-Archive -Path stage\* -DestinationPath dist\alt-cv-windows-x64.zip -Force
+          $lines = Get-ChildItem dist\* | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Path dist\SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem dist
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: alt-cv-windows-x64
+          path: dist/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_NAME: ${{ github.ref_name }}
+          IS_TAG_PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          $tag = if ($env:IS_TAG_PUSH -eq 'true') { $env:REF_NAME } else { $env:INPUT_TAG.Trim() }
+          Write-Host "Publishing GitHub Release $tag..."
+          $exists = $false
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $exists = $true }
+          if ($exists) {
+            gh release upload $tag dist\alt_cv.exe dist\alt-cv-windows-x64.zip dist\SHA256SUMS.txt --clobber
+          } else {
+            gh release create $tag dist\alt_cv.exe dist\alt-cv-windows-x64.zip dist\SHA256SUMS.txt --title "alt-cv $tag" --generate-notes --target ${{ github.sha }}
+          }

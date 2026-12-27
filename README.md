@@ -17,6 +17,10 @@
   - 左下角物理 **`Ctrl + C`** 全程不拦截，在终端中依然用于中断进程。
 - **自包含开机自启与一键无残留卸载**：内置开机自启管理及完整资源清理参数，不写任何 AppData 或系统目录垃圾。
 
+## 下载安装
+
+可直接前往 **[Releases](https://github.com/Atchess/alt-cv/releases)** 页面下载由 GitHub Actions 官方 `windows-latest` Runner（Microsoft MSVC 静态链接编译，零运行库依赖）自动构建的 `alt-cv-windows-x64.zip` 或单文件 `alt_cv.exe`。
+
 ## 使用与卸载
 
 建议先将 `alt_cv.exe` 放到固定目录（例如 `C:\Tools\alt-cv\alt_cv.exe`），再开启自启动：
@@ -51,8 +55,8 @@
 支持微软官方 **MSVC (`cl.exe`)**、**MinGW-w64 (`gcc`)** 或 **Clang**，直接运行 `build.bat` 会自动按顺序检测编译器；也可手动执行：
 
 ```bat
-:: Microsoft MSVC (Developer Command Prompt)
-cl /nologo /O1 /W4 /utf-8 alt_cv.c /link /SUBSYSTEM:WINDOWS
+:: Microsoft MSVC (静态链接 CRT，裸机零运行库依赖)
+cl /nologo /O1 /MT /W4 /utf-8 alt_cv.c /link /SUBSYSTEM:WINDOWS
 
 :: MinGW-w64 GCC
 gcc -Wall -Wextra -Os -s -municode -mwindows alt_cv.c -o alt_cv.exe -luser32 -ladvapi32

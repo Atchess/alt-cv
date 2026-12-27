@@ -72,9 +72,9 @@ static void push_key(INPUT *arr, int *count, WORD vk, BOOL key_up) {
     in->type = INPUT_KEYBOARD;
     in->ki.wVk = vk;
     in->ki.wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
-    in->ki.dwFlags = key_up ? KEYEVENTF_KEYUP : 0;
+    in->ki.dwFlags = key_up ? (DWORD)KEYEVENTF_KEYUP : 0u;
     if (vk == VK_INSERT || vk == VK_RMENU || vk == VK_RCONTROL) {
-        in->ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+        in->ki.dwFlags |= (DWORD)KEYEVENTF_EXTENDEDKEY;
     }
 }
 
@@ -90,7 +90,7 @@ static void send_copy_or_paste(BOOL is_copy, TargetKind kind) {
 
     /* 2. 按目标窗口注入复制/粘贴 */
     if (kind == TARGET_WINDOWS_TERMINAL) {
-        WORD key = is_copy ? 'C' : 'V';
+        WORD key = (WORD)(is_copy ? 'C' : 'V');
         push_key(inputs, &n, VK_LCONTROL, FALSE);
         push_key(inputs, &n, VK_LSHIFT, FALSE);
         push_key(inputs, &n, key, FALSE);
@@ -98,13 +98,13 @@ static void send_copy_or_paste(BOOL is_copy, TargetKind kind) {
         push_key(inputs, &n, VK_LSHIFT, TRUE);
         push_key(inputs, &n, VK_LCONTROL, TRUE);
     } else if (kind == TARGET_CLASSIC_CONSOLE) {
-        WORD mod = is_copy ? VK_LCONTROL : VK_LSHIFT;
+        WORD mod = (WORD)(is_copy ? VK_LCONTROL : VK_LSHIFT);
         push_key(inputs, &n, mod, FALSE);
         push_key(inputs, &n, VK_INSERT, FALSE);
         push_key(inputs, &n, VK_INSERT, TRUE);
         push_key(inputs, &n, mod, TRUE);
     } else {
-        WORD key = is_copy ? 'C' : 'V';
+        WORD key = (WORD)(is_copy ? 'C' : 'V');
         push_key(inputs, &n, VK_LCONTROL, FALSE);
         push_key(inputs, &n, key, FALSE);
         push_key(inputs, &n, key, TRUE);
@@ -273,7 +273,7 @@ static int uninstall_all(void) {
 }
 
 static LRESULT CALLBACK MsgWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_CLOSE || msg == WM_DESTROY || (msg == WM_ENDSESSION && wParam)) {
+    if (msg == WM_CLOSE || msg == WM_DESTROY || (msg == WM_ENDSESSION && wParam != 0)) {
         PostQuitMessage(0);
         return 0;
     }
