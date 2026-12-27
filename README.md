@@ -23,10 +23,9 @@ A single standalone `.exe` (~150 KB, zero runtime dependencies) packs an **Engli
 - **Surgical Remapping, Zero Side Effects**:
   - Intercepts **only** `Left Alt + C` (Copy) and `Left Alt + V` (Paste).
   - Keeps `Alt + Tab`, `Alt + F4`, `Ctrl + Alt + C`, `Alt + Shift + C`, and `Right Alt` **100% untouched**.
-  - Uses the `0xE8` menu-mask technique to prevent menu-bar activation flashes and supports seamless **`Left Alt` held down across `C` → `Tab` (switch window) → `V` (paste)**.
+  - Uses modifier-overlap (`Ctrl/Shift` down before `Left Alt` up) to prevent menu-bar activation flashes without sending any dummy virtual key that could clear terminal selections, supporting seamless **`Left Alt` held down across `C` → `Tab` (switch window) → `V` (paste)**.
 - **Smart Terminal Adaptation (by Win32 window class, zero `OpenProcess` overhead)**:
-  - **Windows Terminal** (`CASCADIA_HOSTING_WINDOW_CLASS`, hosting PowerShell / CMD / WSL): sends `Ctrl + Shift + C / V` so pressing `Left Alt + C` without a selection **never accidentally sends `SIGINT` to kill your running command**.
-  - **Classic Console** (`ConsoleWindowClass`, standalone CMD / PowerShell): sends `Ctrl + Insert` (Copy) / `Shift + Insert` (Paste).
+  - **Windows Terminal & Classic Console** (`CASCADIA_HOSTING_WINDOW_CLASS` & `ConsoleWindowClass`, hosting PowerShell / CMD / WSL): sends `Ctrl + Insert` (Copy) and `Shift + Insert` (Paste) — works in both terminal panes and search/command palette inputs, avoids global `Ctrl+Shift+C` hotkey conflicts, and **never accidentally sends `SIGINT` to kill your running command**.
   - **All Other Apps**: sends standard `Ctrl + C / V`.
   - Physical **`Ctrl + C`** is never intercepted and continues to send `SIGINT` in all terminals.
 

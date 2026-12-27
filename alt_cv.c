@@ -31,7 +31,7 @@
 #pragma comment(lib, "kernel32.lib")
 #endif
 
-#define APP_VERSION       L"1.2.1"
+#define APP_VERSION       L"1.2.2"
 #define APP_DISPLAY_NAME  L"Alt+C/V Copy & Paste"
 #define APP_PUBLISHER     L"Atchess"
 #define APP_ABOUT_URL     L"https://github.com/Atchess/alt-cv"
@@ -44,8 +44,6 @@
 #define RUN_REG_PATH      L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define RUN_REG_NAME      L"AltCV"
 #define UNINST_REG_PATH   L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AltCV"
-
-#define VK_MENU_MASK      0xE8
 
 /* UI Control IDs */
 #define IDC_LBL_TITLE     101
@@ -224,8 +222,7 @@ static void init_language(LPCWSTR cmd) {
 
 typedef enum {
     TARGET_NORMAL = 0,
-    TARGET_WINDOWS_TERMINAL = 1,
-    TARGET_CLASSIC_CONSOLE = 2
+    TARGET_TERMINAL = 1 /* Windows Terminal & Classic CMD/PowerShell conhost */
 } TargetKind;
 
 static HHOOK g_hook = NULL;
@@ -252,13 +249,14 @@ static TargetKind detect_foreground_target(void) {
     HWND hwnd = GetForegroundWindow();
     if (!hwnd) return TARGET_NORMAL;
 
+    HWND root = GetAncestor(hwnd, GA_ROOT);
+    if (root) hwnd = root;
+
     wchar_t cls[64] = {0};
     if (GetClassNameW(hwnd, cls, 63) > 0) {
-        if (wcscmp(cls, L"CASCADIA_HOSTING_WINDOW_CLASS") == 0) {
-            return TARGET_WINDOWS_TERMINAL;
-        }
-        if (wcscmp(cls, L"ConsoleWindowClass") == 0) {
-            return TARGET_CLASSIC_CONSOLE;
+        if (wcscmp(cls, L"CASCADIA_HOSTING_WINDOW_CLASS") == 0 ||
+            wcscmp(cls, L"ConsoleWindowClass") == 0) {
+            return TARGET_TERMINAL;
         }
     }
     return TARGET_NORMAL;
@@ -277,38 +275,40 @@ static void push_key(INPUT *arr, int *count, WORD vk, BOOL key_up) {
 }
 
 static void send_copy_or_paste(BOOL is_copy, TargetKind kind) {
-    INPUT inputs[16];
+    INPUT inputs[10];
     int n = 0;
 
-    push_key(inputs, &n, VK_MENU_MASK, FALSE);
-    push_key(inputs, &n, VK_MENU_MASK, TRUE);
-    push_key(inputs, &n, VK_LMENU, TRUE);
-
-    if (kind == TARGET_WINDOWS_TERMINAL) {
-        WORD key = (WORD)(is_copy ? 'C' : 'V');
-        push_key(inputs, &n, VK_LCONTROL, FALSE);
-        push_key(inputs, &n, VK_LSHIFT, FALSE);
-        push_key(inputs, &n, key, FALSE);
-        push_key(inputs, &n, key, TRUE);
-        push_key(inputs, &n, VK_LSHIFT, TRUE);
-        push_key(inputs, &n, VK_LCONTROL, TRUE);
-    } else if (kind == TARGET_CLASSIC_CONSOLE) {
+    /*
+     * Use pure modifier overlap (press target modifier Ctrl/Shift BEFORE releasing Left Alt,
+     * and restore Left Alt BEFORE releasing target modifier) instead of dummy VK 0xE8:
+     * 1. Prevents Windows DefWindowProc from activating the app menu bar on Alt release.
+     * 2. Never injects a non-modifier key (like 0xE8), which would prematurely clear
+     *    highlighted text selection in Windows Terminal before Copy executes!
+     */
+    if (kind == TARGET_TERMINAL) {
+        /* Copy: Ctrl + Insert | Paste: Shift + Insert
+         * Works natively in Windows Terminal (terminal pane + search/command palette inputs)
+         * and classic conhost (CMD/PowerShell), never sends SIGINT, and avoids global Ctrl+Shift+C conflicts. */
         WORD mod = (WORD)(is_copy ? VK_LCONTROL : VK_LSHIFT);
         push_key(inputs, &n, mod, FALSE);
+        push_key(inputs, &n, VK_LMENU, TRUE);
+
         push_key(inputs, &n, VK_INSERT, FALSE);
         push_key(inputs, &n, VK_INSERT, TRUE);
+
+        push_key(inputs, &n, VK_LMENU, FALSE);
         push_key(inputs, &n, mod, TRUE);
     } else {
         WORD key = (WORD)(is_copy ? 'C' : 'V');
         push_key(inputs, &n, VK_LCONTROL, FALSE);
+        push_key(inputs, &n, VK_LMENU, TRUE);
+
         push_key(inputs, &n, key, FALSE);
         push_key(inputs, &n, key, TRUE);
+
+        push_key(inputs, &n, VK_LMENU, FALSE);
         push_key(inputs, &n, VK_LCONTROL, TRUE);
     }
-
-    push_key(inputs, &n, VK_LMENU, FALSE);
-    push_key(inputs, &n, VK_MENU_MASK, FALSE);
-    push_key(inputs, &n, VK_MENU_MASK, TRUE);
 
     SendInput((UINT)n, inputs, sizeof(INPUT));
 }
