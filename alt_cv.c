@@ -31,7 +31,7 @@
 #pragma comment(lib, "kernel32.lib")
 #endif
 
-#define APP_VERSION       L"1.2.2"
+#define APP_VERSION       L"1.2.3"
 #define APP_DISPLAY_NAME  L"Alt+C/V Copy & Paste"
 #define APP_PUBLISHER     L"Atchess"
 #define APP_ABOUT_URL     L"https://github.com/Atchess/alt-cv"
@@ -244,6 +244,7 @@ static HWND  g_btn_auto   = NULL;
 static HWND  g_btn_dir    = NULL;
 static HWND  g_btn_uninst = NULL;
 static HWND  g_btn_lang   = NULL;
+static BOOL  g_relaunch_installed_ui = FALSE;
 
 static TargetKind detect_foreground_target(void) {
     HWND hwnd = GetForegroundWindow();
@@ -367,6 +368,12 @@ static LRESULT CALLBACK MsgWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
 }
 
 static int run_daemon(HINSTANCE hInst) {
+    /* Switch CWD to System32 so the long-running daemon never holds a directory lock on any user/download folder */
+    wchar_t sys_dir[MAX_PATH] = {0};
+    if (GetSystemDirectoryW(sys_dir, MAX_PATH) > 0) {
+        SetCurrentDirectoryW(sys_dir);
+    }
+
     HANDLE hMutex = CreateMutexW(NULL, TRUE, MUTEX_NAME);
     if (!hMutex || GetLastError() == ERROR_ALREADY_EXISTS) {
         if (hMutex) CloseHandle(hMutex);
@@ -501,7 +508,9 @@ static BOOL start_daemon_process(const wchar_t *target_exe) {
     STARTUPINFOW si = {0};
     PROCESS_INFORMATION pi = {0};
     si.cb = sizeof(si);
-    if (!CreateProcessW(target_exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+    wchar_t sys_dir[MAX_PATH] = {0};
+    LPCWSTR cwd = (GetSystemDirectoryW(sys_dir, MAX_PATH) > 0) ? sys_dir : NULL;
+    if (!CreateProcessW(target_exe, cmd, NULL, NULL, FALSE, 0, NULL, cwd, &si, &pi)) {
         return FALSE;
     }
     CloseHandle(pi.hThread);
@@ -923,7 +932,17 @@ static LRESULT CALLBACK UiWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             refresh_ui_status();
             InvalidateRect(hwnd, NULL, TRUE);
         } else if (id == IDC_BTN_INSTALL) {
-            perform_install(hwnd, FALSE);
+            wchar_t cur_exe[MAX_PATH] = {0};
+            wchar_t inst_dir[MAX_PATH] = {0};
+            wchar_t inst_exe[MAX_PATH] = {0};
+            GetModuleFileNameW(NULL, cur_exe, MAX_PATH - 1);
+            get_install_paths(inst_dir, MAX_PATH, inst_exe, MAX_PATH);
+            if (perform_install(hwnd, FALSE) == 0 && inst_exe[0] != L'\0' && _wcsicmp(cur_exe, inst_exe) != 0) {
+                /* Hand off UI to the installed copy so this downloaded folder can be deleted immediately */
+                g_relaunch_installed_ui = TRUE;
+                DestroyWindow(hwnd);
+                return 0;
+            }
             refresh_ui_status();
         } else if (id == IDC_BTN_TOGGLE) {
             if (is_daemon_running()) {
@@ -1017,6 +1036,24 @@ static int run_ui(HINSTANCE hInst) {
     }
 
     UnregisterClassW(UI_WND_CLASS, hInst);
+
+    if (g_relaunch_installed_ui) {
+        wchar_t inst_dir[MAX_PATH] = {0};
+        wchar_t inst_exe[MAX_PATH] = {0};
+        if (get_install_paths(inst_dir, MAX_PATH, inst_exe, MAX_PATH)) {
+            wchar_t cmd[MAX_PATH + 32] = {0};
+            wcscpy_s(cmd, MAX_PATH + 32, L"\"");
+            wcscat_s(cmd, MAX_PATH + 32, inst_exe);
+            wcscat_s(cmd, MAX_PATH + 32, g_is_zh ? L"\" --ui --lang zh" : L"\" --ui --lang en");
+            STARTUPINFOW si = {0};
+            PROCESS_INFORMATION pi = {0};
+            si.cb = sizeof(si);
+            if (CreateProcessW(inst_exe, cmd, NULL, NULL, FALSE, 0, NULL, inst_dir, &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        }
+    }
     return 0;
 }
 
