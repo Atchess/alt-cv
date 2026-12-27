@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional release tag to publish (e.g. v1.0.0). Leave empty for CI build only."
+        description: "Optional release tag to publish (e.g. v1.1.0). Leave empty for CI build only."
         required: false
         type: string
 
@@ -27,7 +27,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Compile with Microsoft MSVC (cl.exe)
+      - name: Compile resources and binary with Microsoft MSVC (rc.exe + cl.exe)
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%i"
@@ -36,7 +36,9 @@ jobs:
             exit /b 1
           )
           call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
-          cl /nologo /O1 /MT /W4 /WX /utf-8 /Fe:alt_cv.exe alt_cv.c user32.lib advapi32.lib kernel32.lib /link /SUBSYSTEM:WINDOWS
+          rc /nologo /fo alt_cv.res alt_cv.rc
+          if errorlevel 1 exit /b 1
+          cl /nologo /O1 /MT /W4 /WX /utf-8 /Fe:alt_cv.exe alt_cv.c alt_cv.res user32.lib gdi32.lib advapi32.lib shell32.lib ole32.lib uuid.lib kernel32.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:NO
 
       - name: Package release assets and checksums
         shell: pwsh
