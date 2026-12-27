@@ -31,7 +31,7 @@
 #pragma comment(lib, "kernel32.lib")
 #endif
 
-#define APP_VERSION       L"1.2.0"
+#define APP_VERSION       L"1.2.1"
 #define APP_DISPLAY_NAME  L"Alt+C/V Copy & Paste"
 #define APP_PUBLISHER     L"Atchess"
 #define APP_ABOUT_URL     L"https://github.com/Atchess/alt-cv"
@@ -147,7 +147,7 @@ static const UiStrings STR_ZH = {
     L"  alt_cv.exe --stop           停止正在运行的后台键盘钩子\n"
     L"  alt_cv.exe --autostart      开启开机自启动\n"
     L"  alt_cv.exe --no-autostart   关闭开机自启动\n"
-    L"  alt_cv.exe --lang en|zh     指定界面/提示语言（默认自动跟随系统语言）\n"
+    L"  alt_cv.exe --lang zh|en     指定界面/提示语言（默认英文 Default: English）\n"
     L"  (安装/卸载/自启命令均可附加 --quiet 执行无弹窗静默操作)"
 };
 
@@ -198,24 +198,24 @@ static const UiStrings STR_EN = {
     L"  alt_cv.exe --stop           Stop the running background hook\n"
     L"  alt_cv.exe --autostart      Enable login autostart\n"
     L"  alt_cv.exe --no-autostart   Disable login autostart\n"
-    L"  alt_cv.exe --lang en|zh     Force English or Chinese UI/messages (auto-detected by default)\n"
+    L"  alt_cv.exe --lang zh|en     Set UI/message language (default: English)\n"
     L"  (Add --quiet to install/uninstall/autostart for silent non-interactive execution)"
 };
 
-static BOOL g_is_zh = TRUE;
+static BOOL g_is_zh = FALSE;
 
 static const UiStrings *T(void) {
     return g_is_zh ? &STR_ZH : &STR_EN;
 }
 
 static void init_language(LPCWSTR cmd) {
-    LANGID lid = GetUserDefaultUILanguage();
-    g_is_zh = ((lid & 0x3FF) == LANG_CHINESE);
+    /* Default to English; switch to Chinese only when explicitly requested via CLI or UI button */
+    g_is_zh = FALSE;
     if (cmd && cmd[0] != L'\0') {
-        if (wcsstr(cmd, L"--lang=en") || wcsstr(cmd, L"--lang en") || wcsstr(cmd, L"--en")) {
-            g_is_zh = FALSE;
-        } else if (wcsstr(cmd, L"--lang=zh") || wcsstr(cmd, L"--lang zh") || wcsstr(cmd, L"--zh")) {
+        if (wcsstr(cmd, L"--lang=zh") || wcsstr(cmd, L"--lang zh") || wcsstr(cmd, L"--zh")) {
             g_is_zh = TRUE;
+        } else if (wcsstr(cmd, L"--lang=en") || wcsstr(cmd, L"--lang en") || wcsstr(cmd, L"--en")) {
+            g_is_zh = FALSE;
         }
     }
 }
